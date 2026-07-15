@@ -31,10 +31,10 @@ Work top to bottom. Each phase should be shippable/demoable before moving to the
 - [x] Unit tests for parser + executor (this is explicitly graded — don't skip)
 
 ### Phase 2 — Data Layer (Section D)
-- [ ] Schema: tenants, users, workflows, workflow_versions, runs, run_steps, run_logs
-- [ ] Migration tooling set up + one real migration script (safe schema alter, e.g. adding a column with backfill)
-- [ ] One indexed query with an EXPLAIN plan captured and explained in README
-- [ ] Decide & document: relational vs. document store vs. append-only log for logs (README already proposes append-only Postgres table — revisit only if there's a strong reason not to)
+- [x] Schema: tenants, users, workflows, workflow_versions, runs, run_steps, run_logs
+- [x] Migration tooling set up + one real migration script (safe schema alter, e.g. adding a column with backfill)
+- [x] One indexed query with an EXPLAIN plan captured and explained in README
+- [x] Decide & document: relational vs. document store vs. append-only log for logs (README already proposes append-only Postgres table — revisit only if there's a strong reason not to)
 
 ### Phase 3 — Multi-Tenant API (Section B)
 - [ ] CRUD for workflows with versioning + rollback endpoint

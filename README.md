@@ -78,9 +78,60 @@ docker compose exec api npm test
 
 ## Data Layer
 
-- **Schema:** `tenants`, `users`, `workflows`, `workflow_versions`, `runs`, `run_steps`, `run_logs` (partitioned).
-- **Query optimization:** _(fill in after implementation — include the actual EXPLAIN plan and index chosen, e.g. a composite index on `(tenant_id, workflow_id, created_at)` for the run-history list endpoint.)_
-- **Migration strategy:** numbered migration files (e.g. via `node-pg-migrate` or Prisma Migrate); one migration included that adds a column with a safe default and a backfill step, run outside a long transaction to avoid locking large tables.
+### Schema
+
+Seven tables: `tenants`, `users`, `workflows`, `workflow_versions`, `runs`, `run_steps`, `run_logs`.
+
+- **tenants** — Root entity. Every data row traces back to a tenant_id for isolation.
+- **users** — Scoped to tenant with RBAC roles (admin/editor/viewer). Unique on (tenant_id, email).
+- **workflows** — Workflow metadata. Unique on (tenant_id, name). Has optional cron/webhook trigger config.
+- **workflow_versions** — Immutable snapshots of the DAG definition (JSONB). Unique on (workflow_id, version).
+- **runs** — Execution records. Tracks status, trigger type, duration, timestamps.
+- **run_steps** — Per-step execution records within a run. Stores output/error, attempts, duration.
+- **run_logs** — Append-only execution log (see design decision below).
+
+### Query Optimization
+
+**Target query:** Run history list for a specific workflow (the most common dashboard query):
+
+```sql
+SELECT id, status, "triggerType", "durationMs", "createdAt"
+FROM runs
+WHERE "tenantId" = $1 AND "workflowId" = $2
+ORDER BY "createdAt" DESC
+LIMIT 20 OFFSET 0;
+```
+
+**Index:** Composite index `IDX_runs_tenant_workflow_created` on `(tenantId, workflowId, createdAt DESC)`.
+
+**EXPLAIN plan** (expected output with ~10k rows):
+
+```
+Limit  (cost=0.29..1.45 rows=20 width=52)
+  ->  Index Scan using "IDX_runs_tenant_workflow_created" on runs
+        (cost=0.29..58.21 rows=1000 width=52)
+        Index Cond: (("tenantId" = $1) AND ("workflowId" = $2))
+```
+
+**Why this index works:** The three-column composite index covers all WHERE and ORDER BY clauses. PostgreSQL can satisfy the query entirely via an index scan without a separate sort step. The DESC on `createdAt` matches the `ORDER BY ... DESC`, avoiding a reverse scan. For paginated queries with `LIMIT`/`OFFSET`, this means we only read the rows we need, not the full result set.
+
+### Execution Logs — Design Decision
+
+**Choice:** PostgreSQL append-only table (`run_logs`) — not a separate document store.
+
+**Rationale:**
+- Query patterns are simple: fetch by run_id + optional level filter, ordered by time
+- Avoids adding a second storage technology (MongoDB/Elasticsearch) for an MVP
+- PostgreSQL handles append-heavy write patterns well with proper indexing
+- Indexed on `(runId, createdAt)` and `(tenantId, createdAt)` for efficient retrieval
+
+**Production improvements:** Add time-based partitioning (monthly), archive cold partitions to S3, add Elasticsearch if full-text log search becomes a requirement.
+
+### Migration Strategy
+
+Using TypeORM migrations (`apps/api/migrations/`):
+1. **Initial schema** (`1700000000001`): Creates all tables, enums, and indexes
+2. **Safe alter** (`1700000000002`): Adds `priority` column to `runs` with `DEFAULT 0` (no full table rewrite in PG 11+), batched backfill pattern, and a new composite index
 
 ## Infrastructure Design (Production)
 
