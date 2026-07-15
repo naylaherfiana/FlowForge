@@ -37,13 +37,13 @@ Work top to bottom. Each phase should be shippable/demoable before moving to the
 - [x] Decide & document: relational vs. document store vs. append-only log for logs (README already proposes append-only Postgres table — revisit only if there's a strong reason not to)
 
 ### Phase 3 — Multi-Tenant API (Section B)
-- [ ] CRUD for workflows with versioning + rollback endpoint
-- [ ] Triggering: manual, cron-scheduled, webhook
-- [ ] Pagination, filtering, rate limiting on list endpoints
-- [ ] Tenant isolation (every query scoped by tenant_id — write a test that proves cross-tenant access is impossible)
-- [ ] JWT auth + RBAC (Admin/Editor/Viewer) guards
-- [ ] Input validation/sanitization on every endpoint (class-validator or zod)
-- [ ] Integration tests for the API
+- [x] CRUD for workflows with versioning + rollback endpoint
+- [x] Triggering: manual, cron-scheduled, webhook
+- [x] Pagination, filtering, rate limiting on list endpoints
+- [x] Tenant isolation (every query scoped by tenant_id — write a test that proves cross-tenant access is impossible)
+- [x] JWT auth + RBAC (Admin/Editor/Viewer) guards
+- [x] Input validation/sanitization on every endpoint (class-validator or zod)
+- [x] Integration tests for the API
 - [ ] (Bonus, only if time remains) GraphQL endpoint
 
 ### Phase 4 — Realtime Dashboard (Section C)
