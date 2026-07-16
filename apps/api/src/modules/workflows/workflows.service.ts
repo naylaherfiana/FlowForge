@@ -26,7 +26,7 @@ export class WorkflowsService {
     const definition: WorkflowDefinition = {
       name: dto.name,
       description: dto.description,
-      steps: dto.steps,
+      steps: dto.steps as any, // Cast DTO steps to any to bypass strict union types during creation
       globalTimeoutMs: dto.globalTimeoutMs,
     };
 
@@ -98,7 +98,7 @@ export class WorkflowsService {
   async findOne(tenantId: string, id: string): Promise<Workflow> {
     const workflow = await this.workflowRepo.findOne({
       where: { id, tenantId },
-      relations: ['versions'],
+      relations: { versions: true },
     });
 
     if (!workflow) {
@@ -120,7 +120,7 @@ export class WorkflowsService {
       const definition: WorkflowDefinition = {
         name: dto.name ?? workflow.name,
         description: dto.description ?? workflow.description ?? undefined,
-        steps: dto.steps,
+        steps: dto.steps as any, // Cast DTO steps to any to bypass strict union types during update
         globalTimeoutMs: dto.globalTimeoutMs,
       };
 

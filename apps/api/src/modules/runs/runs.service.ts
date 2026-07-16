@@ -232,7 +232,7 @@ export class RunsService {
   async findOne(tenantId: string, id: string): Promise<Run> {
     const run = await this.runRepo.findOne({
       where: { id, tenantId },
-      relations: ['steps'],
+      relations: { steps: true },
     });
 
     if (!run) {

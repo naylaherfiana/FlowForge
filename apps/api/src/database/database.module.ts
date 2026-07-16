@@ -18,14 +18,14 @@ import {
       inject: [ConfigService],
       useFactory: (config: ConfigService) => ({
         type: 'postgres' as const,
-        host: config.get('DB_HOST', 'localhost'),
+        host: config.get<string>('DB_HOST', 'localhost'),
         port: config.get<number>('DB_PORT', 5432),
-        username: config.get('DB_USER', 'flowforge'),
-        password: config.get('DB_PASSWORD', 'flowforge'),
-        database: config.get('DB_NAME', 'flowforge'),
+        username: config.get<string>('DB_USER', 'flowforge'),
+        password: config.get<string>('DB_PASSWORD', 'flowforge'),
+        database: config.get<string>('DB_NAME', 'flowforge'),
         entities: [Tenant, User, Workflow, WorkflowVersion, Run, RunStep, RunLog],
         synchronize: false, // always use migrations in production
-        logging: config.get('DB_LOGGING', 'false') === 'true',
+        logging: config.get<string>('DB_LOGGING', 'false') === 'true',
       }),
     }),
     TypeOrmModule.forFeature([

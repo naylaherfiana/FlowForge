@@ -218,7 +218,7 @@ export class AiService {
         id,
         name,
         type: type as 'http' | 'script' | 'delay' | 'conditional',
-        config,
+        config: config as any, // Cast config to any to bypass union type checking in dynamic fallback generator
         dependsOn: lastStepId ? [lastStepId] : [],
       });
       lastStepId = id;
