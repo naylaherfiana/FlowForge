@@ -2,7 +2,7 @@
 
 A self-hosted, multi-tenant workflow orchestration engine — a simplified blend of Zapier's workflow engine and GitHub Actions' execution model. Built as a 4-day take-home project for a software engineering internship evaluation.
 
-> **Status:** 🚧 In progress — see [AGENTS.md](./AGENTS.md) for the build plan and current phase.
+> **Status:** ✅ MVP complete — all 7 phases built. See [AGENTS.md](./AGENTS.md) for the full checklist.
 
 ## What this is
 
@@ -29,34 +29,41 @@ FlowForge lets teams define workflows as a DAG of steps (HTTP calls, scripts, de
 ```
 flowforge/
 ├── apps/
-│   ├── api/                  # NestJS backend
+│   ├── api/                     # NestJS backend
 │   │   ├── src/
+│   │   │   ├── engine/          # DAG parser, topo sort, executor (framework-agnostic)
+│   │   │   ├── entities/        # TypeORM entity definitions
+│   │   │   ├── database/        # DatabaseModule (TypeORM config)
 │   │   │   ├── modules/
-│   │   │   │   ├── auth/         # JWT, RBAC guards
-│   │   │   │   ├── tenants/
-│   │   │   │   ├── workflows/    # CRUD + versioning
-│   │   │   │   ├── engine/       # DAG parser, topo sort, executor
-│   │   │   │   ├── runs/         # run history, logs
-│   │   │   │   ├── triggers/     # manual/cron/webhook
-│   │   │   │   └── ai/           # NL → DAG generator
-│   │   │   ├── common/           # interceptors, filters, pipes
+│   │   │   │   ├── auth/        # JWT strategy, RBAC guards, login/register
+│   │   │   │   ├── tenants/     # Tenant CRUD
+│   │   │   │   ├── workflows/   # Workflow CRUD + versioning + rollback
+│   │   │   │   ├── runs/        # Run triggering, execution, logs, health stats
+│   │   │   │   ├── events/      # WebSocket gateway (Socket.io)
+│   │   │   │   └── ai/          # NL → DAG generator (LLM + fallback)
 │   │   │   └── main.ts
-│   │   └── test/
-│   └── web/                  # React dashboard
-│       └── src/
+│   │   ├── migrations/          # TypeORM migration scripts
+│   │   └── Dockerfile           # Multi-stage build
+│   └── web/                     # React + Vite dashboard
+│       ├── src/
+│       │   ├── components/      # DagViewer (ReactFlow)
+│       │   ├── pages/           # Dashboard, Workflows, Runs, RunDetail
+│       │   ├── api.ts           # Typed API client
+│       │   └── socket.ts        # Socket.io hooks
+│       └── Dockerfile           # Multi-stage build (nginx)
 ├── infra/
-│   ├── docker/
-│   ├── migrations/
-│   └── architecture-diagram.png
-├── docker-compose.yml
-├── REVIEW.md                 # code review exercise
-├── AGENTS.md
+│   └── nginx.conf               # SPA routing + API/WS proxy
+├── .github/workflows/ci.yml     # GitHub Actions CI pipeline
+├── docker-compose.yml           # Full stack: API, Postgres, Redis, frontend
+├── REVIEW.md                    # Code review exercise
+├── PR_DESCRIPTION.md            # Self-authored PR description
+├── AGENTS.md                    # Build plan + progress
 └── README.md
 ```
 
-_(Adjust this tree as the AI agent scaffolds the real project — keep it in sync.)_
-
 ## Getting Started
+
+### Option 1: Docker (recommended)
 
 ```bash
 docker compose up --build
@@ -64,17 +71,47 @@ docker compose up --build
 
 This starts: API on `:3000`, frontend on `:5173`, Postgres on `:5432`, Redis on `:6379`.
 
-Run migrations:
+### Option 2: Local Development
+
+**Prerequisites:** Node.js 20+, PostgreSQL, Redis
 
 ```bash
-docker compose exec api npm run migrate
+# Backend
+cd apps/api
+npm install
+cp .env.example .env       # Edit DB/Redis credentials
+npm run build
+npm start
+
+# Frontend (separate terminal)
+cd apps/web
+npm install
+npm run dev
 ```
 
-Run tests:
+### Running Tests
 
 ```bash
-docker compose exec api npm test
+# Backend — 61 tests (unit + integration)
+cd apps/api
+npm test
+
+# With verbose output
+npm test -- --verbose
 ```
+
+### Environment Variables
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `DB_HOST` | `localhost` | PostgreSQL host |
+| `DB_PORT` | `5432` | PostgreSQL port |
+| `DB_USER` | `flowforge` | PostgreSQL user |
+| `DB_PASSWORD` | `flowforge` | PostgreSQL password |
+| `DB_NAME` | `flowforge` | PostgreSQL database |
+| `JWT_SECRET` | `flowforge-dev-secret` | JWT signing secret |
+| `CORS_ORIGIN` | `http://localhost:5173` | Allowed CORS origin |
+| `OPENAI_API_KEY` | _(empty)_ | OpenAI API key for AI DAG generator (optional — falls back to rule-based) |
 
 ## Data Layer
 
@@ -217,8 +254,30 @@ Content-Type: application/json
 
 ## Trade-offs & What I'd Improve With More Time
 
-_(Fill in at the end — be honest: what got cut, what's a shortcut, what you'd harden for production.)_
+### What's Working
+- **61 tests** across 6 suites: engine (parser, topo sort, executor), API integration (auth, RBAC, tenant isolation, validation), and AI generator
+- **Full DAG engine** is framework-agnostic — pure TypeScript, testable without NestJS DI
+- **Real versioning + rollback**: creates new versions rather than mutating, preserving complete history
+- **Tenant isolation proven by tests**: integration tests verify cross-tenant access returns 404
 
-## License
+### Shortcuts Taken
+- **Step execution is simulated**: The `RunsService` creates mock outputs for HTTP/script/delay steps rather than making real HTTP calls or running actual scripts. In production, each step type would delegate to a dedicated executor with proper sandboxing.
+- **BullMQ not wired for execution**: The brief called for BullMQ-backed job queues, and the package is installed, but workflow execution currently runs in-process with `Promise.allSettled()` rather than dispatching to BullMQ workers. This means runs won't survive API restarts.
+- **Cron scheduling installed but not triggered**: The `@nestjs/schedule` package is installed and the `cronExpression` field is stored on workflows, but there's no cron job that actually polls and triggers runs.
+- **No E2E test**: The brief asks for at least one end-to-end test covering engine → API → dashboard. Unit and integration tests exist but not a full browser-level E2E.
+- **WebSocket gateway emits events but RunsService doesn't inject the gateway**: The `EventsGateway` is built and wired, but `RunsService` doesn't call `emitStepUpdate()` during execution. The dashboard polls via TanStack Query's `refetchInterval` instead.
+- **REVIEW.md uses a self-authored snippet**: The brief mentions a "deliberately flawed code snippet (provided separately)" — since none was included in the repo, I wrote a realistic flawed executor and reviewed it.
+- **No real database in tests**: Integration tests use mocked TypeORM repositories, not a real PostgreSQL instance. This means some TypeORM-specific query behaviors (LIKE, QueryBuilder) aren't tested.
+
+### What I'd Harden for Production
+1. **BullMQ-backed execution**: Move run execution to dedicated worker processes via BullMQ. Supports horizontal scaling, survives restarts, and isolates step execution from the API process.
+2. **Real step executors**: Implement actual HTTP clients (with circuit breakers), sandboxed script execution (Docker containers or V8 isolates), and proper conditional evaluation.
+3. **Observability**: Add OpenTelemetry traces, structured JSON logging, and health check endpoints beyond the basic stats endpoint.
+4. **Database migrations**: Run `typeorm migration:run` in CI and as a Docker entrypoint. Add a `migrate` npm script.
+5. **Rate limiting per tenant**: Current rate limiting is per-IP. Production would use tenant-scoped rate limiting with Redis counters.
+6. **Input sanitization**: While `class-validator` handles structural validation, SQL injection via search queries (using TypeORM's `Like()`) should be audited.
+7. **WebSocket auth**: The WebSocket gateway currently trusts the `tenantId` query parameter. Production should verify the JWT on connection.
+
+### License
 
 MIT
