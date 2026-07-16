@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../api';
 import { Link } from 'react-router-dom';
-import { GitBranch, Plus, Calendar, Webhook } from 'lucide-react';
+import { GitBranch, Calendar, Webhook } from 'lucide-react';
 
 export default function WorkflowsPage() {
   const { data, isLoading } = useQuery({

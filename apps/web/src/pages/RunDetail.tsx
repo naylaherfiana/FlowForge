@@ -22,7 +22,7 @@ export default function RunDetailPage() {
     queryKey: ['run-logs', id],
     queryFn: () => api.getRunLogs(id!),
     enabled: !!id,
-    refetchInterval: (query) => {
+    refetchInterval: () => {
       return run?.status === 'running' || run?.status === 'pending' ? 3000 : false;
     },
   });

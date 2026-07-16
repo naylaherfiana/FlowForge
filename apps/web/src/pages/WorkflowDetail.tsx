@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useParams, Link } from 'react-router-dom';
 import { api } from '../api';
 import DagViewer from '../components/DagViewer';
-import { Play, ArrowLeft, Clock } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 
 export default function WorkflowDetailPage() {
   const { id } = useParams<{ id: string }>();
