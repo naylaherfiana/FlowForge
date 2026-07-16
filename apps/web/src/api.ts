@@ -1,0 +1,190 @@
+const API_BASE = import.meta.env.VITE_API_URL ?? 'http://localhost:3000/api';
+
+// Demo credentials — in production these come from a login flow
+const DEMO_TOKEN = 'demo-token';
+const DEMO_TENANT_ID = 'demo-tenant';
+
+let authToken = localStorage.getItem('ff_token') ?? DEMO_TOKEN;
+let tenantId = localStorage.getItem('ff_tenant') ?? DEMO_TENANT_ID;
+
+export function setAuth(token: string, tenant: string) {
+  authToken = token;
+  tenantId = tenant;
+  localStorage.setItem('ff_token', token);
+  localStorage.setItem('ff_tenant', tenant);
+}
+
+export function getTenantId() {
+  return tenantId;
+}
+
+async function apiFetch<T>(
+  path: string,
+  options: RequestInit = {},
+): Promise<T> {
+  const res = await fetch(`${API_BASE}${path}`, {
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${authToken}`,
+      'x-tenant-id': tenantId,
+      ...options.headers,
+    },
+  });
+
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.message ?? `API error: ${res.status}`);
+  }
+
+  if (res.status === 204) return undefined as T;
+  return res.json();
+}
+
+// ─── Types ──────────────────────────────────────────────────────────────
+
+export interface Workflow {
+  id: string;
+  tenantId: string;
+  name: string;
+  description: string | null;
+  currentVersion: number;
+  isActive: boolean;
+  cronExpression: string | null;
+  webhookSecret: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface WorkflowVersion {
+  id: string;
+  workflowId: string;
+  version: number;
+  definition: WorkflowDefinition;
+  changeNote: string | null;
+  createdAt: string;
+}
+
+export interface WorkflowDefinition {
+  name: string;
+  description?: string;
+  steps: StepDefinition[];
+  globalTimeoutMs?: number;
+}
+
+export interface StepDefinition {
+  id: string;
+  name: string;
+  type: string;
+  config: Record<string, unknown>;
+  dependsOn: string[];
+}
+
+export interface Run {
+  id: string;
+  tenantId: string;
+  workflowId: string;
+  workflowVersion: number;
+  status: string;
+  triggerType: string;
+  triggeredBy: string | null;
+  error: string | null;
+  durationMs: number | null;
+  createdAt: string;
+  startedAt: string | null;
+  completedAt: string | null;
+  steps?: RunStep[];
+}
+
+export interface RunStep {
+  id: string;
+  runId: string;
+  stepId: string;
+  stepName: string;
+  stepType: string;
+  status: string;
+  output: unknown;
+  error: string | null;
+  attempts: number;
+  durationMs: number | null;
+  startedAt: string | null;
+  completedAt: string | null;
+}
+
+export interface RunLog {
+  id: string;
+  runId: string;
+  stepId: string | null;
+  level: string;
+  message: string;
+  metadata: Record<string, unknown> | null;
+  createdAt: string;
+}
+
+export interface HealthStats {
+  activeRuns: number;
+  totalRuns24h: number;
+  successRuns24h: number;
+  failedRuns24h: number;
+  successRate24h: number;
+  avgExecutionTimeMs24h: number;
+}
+
+export interface PaginatedResponse<T> {
+  data: T[];
+  total: number;
+  page: number;
+  limit: number;
+}
+
+// ─── API Functions ──────────────────────────────────────────────────────
+
+export const api = {
+  // Workflows
+  getWorkflows: (params?: { search?: string; page?: number; limit?: number }) => {
+    const qs = new URLSearchParams();
+    if (params?.search) qs.set('search', params.search);
+    if (params?.page) qs.set('page', String(params.page));
+    if (params?.limit) qs.set('limit', String(params.limit));
+    const query = qs.toString();
+    return apiFetch<PaginatedResponse<Workflow>>(`/workflows${query ? `?${query}` : ''}`);
+  },
+
+  getWorkflow: (id: string) =>
+    apiFetch<Workflow & { versions: WorkflowVersion[] }>(`/workflows/${id}`),
+
+  getWorkflowVersion: (workflowId: string, version: number) =>
+    apiFetch<WorkflowVersion>(`/workflows/${workflowId}/versions/${version}`),
+
+  createWorkflow: (data: {
+    name: string;
+    description?: string;
+    steps: StepDefinition[];
+    globalTimeoutMs?: number;
+  }) => apiFetch<Workflow>('/workflows', { method: 'POST', body: JSON.stringify(data) }),
+
+  // Runs
+  getRuns: (params?: { workflowId?: string; page?: number; limit?: number }) => {
+    const qs = new URLSearchParams();
+    if (params?.page) qs.set('page', String(params.page));
+    if (params?.limit) qs.set('limit', String(params.limit));
+    const query = qs.toString();
+    const base = params?.workflowId
+      ? `/workflows/${params.workflowId}/runs`
+      : '/runs';
+    return apiFetch<PaginatedResponse<Run>>(`${base}${query ? `?${query}` : ''}`);
+  },
+
+  getRun: (id: string) => apiFetch<Run>(`/runs/${id}`),
+
+  getRunLogs: (id: string) => apiFetch<RunLog[]>(`/runs/${id}/logs`),
+
+  triggerRun: (workflowId: string) =>
+    apiFetch<Run>(`/workflows/${workflowId}/runs`, {
+      method: 'POST',
+      body: JSON.stringify({}),
+    }),
+
+  // Health
+  getHealthStats: () => apiFetch<HealthStats>('/health/stats'),
+};

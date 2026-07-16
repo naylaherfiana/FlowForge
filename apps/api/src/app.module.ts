@@ -7,6 +7,7 @@ import { AuthModule } from './modules/auth/auth.module';
 import { TenantsModule } from './modules/tenants/tenants.module';
 import { WorkflowsModule } from './modules/workflows/workflows.module';
 import { RunsModule } from './modules/runs/runs.module';
+import { EventsModule } from './modules/events/events.module';
 
 @Module({
   imports: [
@@ -27,6 +28,7 @@ import { RunsModule } from './modules/runs/runs.module';
     TenantsModule,
     WorkflowsModule,
     RunsModule,
+    EventsModule,
   ],
   providers: [
     // Global validation pipe — validates all incoming DTOs

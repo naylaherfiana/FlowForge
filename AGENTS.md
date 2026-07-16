@@ -47,11 +47,11 @@ Work top to bottom. Each phase should be shippable/demoable before moving to the
 - [ ] (Bonus, only if time remains) GraphQL endpoint
 
 ### Phase 4 — Realtime Dashboard (Section C)
-- [ ] WebSocket/SSE channel pushing step-level status updates
-- [ ] DAG visual rendering (reactflow) for any workflow definition
-- [ ] Run history view: logs, duration, outcome per step
-- [ ] Global health panel: active runs, success/failure rate, avg execution time (24h)
-- [ ] Client-side caching + optimistic updates (TanStack Query)
+- [x] WebSocket/SSE channel pushing step-level status updates
+- [x] DAG visual rendering (reactflow) for any workflow definition
+- [x] Run history view: logs, duration, outcome per step
+- [x] Global health panel: active runs, success/failure rate, avg execution time (24h)
+- [x] Client-side caching + optimistic updates (TanStack Query)
 - [ ] At least one E2E test covering a full workflow run, engine → API → dashboard
 
 ### Phase 5 — Infra & Deployment (Section E)
