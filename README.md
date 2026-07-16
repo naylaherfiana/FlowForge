@@ -177,11 +177,43 @@ Using TypeORM migrations (`apps/api/migrations/`):
 
 ## AI-Powered Enhancement
 
-**Feature:** Natural-language workflow builder. A user describes a workflow in plain English; the backend prompts an LLM to return a DAG definition as JSON matching the workflow schema.
+**Feature:** Natural-language workflow builder (`POST /api/ai/generate-dag`). A user describes a workflow in plain English; the backend generates a valid DAG definition.
 
-- **Prompt engineering:** system prompt pins the exact JSON schema and forbids prose output; few-shot examples show valid DAGs for common patterns (fetch → transform → notify).
-- **Token limits:** truncate/summarize very long user descriptions before sending; cap max output tokens to the largest valid DAG we expect to support.
-- **Guarding against malformed output:** validate the LLM's JSON against the same Zod/class-validator schema used for the regular workflow-creation endpoint; on failure, retry once with the validation error appended to the prompt, then fall back to a clear error response — never execute an unvalidated DAG.
+### Endpoint
+
+```bash
+POST /api/ai/generate-dag
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "description": "Fetch user data from our API, transform it to CSV, then upload to S3 and notify the team",
+  "maxSteps": 10
+}
+```
+
+### Prompt Engineering Approach
+
+1. **System prompt pins the exact JSON schema**: The LLM receives the full `WorkflowDefinition` schema with field types, constraints, and allowed values for `type` (`http`, `script`, `delay`, `conditional`).
+2. **Output format enforcement**: The system prompt explicitly forbids prose output — "respond with ONLY a valid JSON object."
+3. **Few-shot examples**: Two complete examples are embedded in the system prompt showing valid DAGs for common patterns:
+   - `fetch → transform → notify` (linear chain)
+   - `check → conditional → parallel outcomes` (branching DAG)
+4. **Low temperature (0.3)**: Reduces randomness for more deterministic, schema-compliant output.
+
+### Token Limit Handling
+
+- **Input truncation**: User descriptions longer than 2,000 characters are truncated with a `... (truncated)` suffix before sending to the LLM. This keeps the total prompt under ~3k tokens.
+- **Output cap**: `max_tokens` is set to 2,048 — sufficient for a 20-step DAG but prevents runaway generation.
+- **Step limit**: The `maxSteps` parameter (default 10, max 20) is passed to the LLM as a constraint.
+
+### Malformed Output Guarding
+
+1. **JSON extraction**: The response is parsed to extract JSON, handling both raw JSON and markdown code blocks (` ```json ... ``` `).
+2. **Schema validation**: The extracted JSON is validated through the **same `validateWorkflow()` parser** used for manual workflow creation — cycle detection, dependency validation, step type checking, etc.
+3. **Retry with error feedback**: On validation failure, the LLM is called a second time with the validation error appended to the prompt: `"Previous attempt failed validation: {error}. Please fix the issues."`.
+4. **Hard failure**: If the second attempt also fails validation, a clear `400 Bad Request` error is returned — **no unvalidated DAG is ever executed**.
+5. **Fallback mode**: When no `OPENAI_API_KEY` is configured, the service falls back to a keyword-based rule engine that extracts verbs from the description and maps them to step types (e.g., "fetch" → HTTP GET, "notify" → HTTP POST).
 
 ## Trade-offs & What I'd Improve With More Time
 

@@ -61,8 +61,8 @@ Work top to bottom. Each phase should be shippable/demoable before moving to the
 - [x] Infra design doc/diagram for AWS/GCP production deploy (can be a simple diagram + short explanation, doesn't need to be built)
 
 ### Phase 6 — AI-Powered Enhancement (Section G)
-- [ ] Natural-language → DAG generator endpoint (see README's AI section for prompt/validation approach)
-- [ ] Document prompt engineering approach, token-limit handling, and malformed-output guarding in README
+- [x] Natural-language → DAG generator endpoint (see README's AI section for prompt/validation approach)
+- [x] Document prompt engineering approach, token-limit handling, and malformed-output guarding in README
 
 ### Phase 7 — Code Quality Wrap-up (Section F)
 - [ ] `REVIEW.md`: review the provided flawed code snippet as if commenting on a teammate's PR — specific, constructive, references line-level issues
