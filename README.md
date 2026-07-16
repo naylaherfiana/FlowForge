@@ -47,12 +47,15 @@ flowforge/
 │   └── web/                     # React + Vite dashboard
 │       ├── src/
 │       │   ├── components/      # DagViewer (ReactFlow)
-│       │   ├── pages/           # Dashboard, Workflows, Runs, RunDetail
+│       │   ├── pages/           # Dashboard, Workflows, CreateWorkflow, Runs, RunDetail, Login, Register
 │       │   ├── api.ts           # Typed API client
-│       │   └── socket.ts        # Socket.io hooks
+│       │   ├── App.tsx          # Router and Auth guards
+│       │   └── socket.ts        # Socket.io hooks (with JWT auth)
 │       └── Dockerfile           # Multi-stage build (nginx)
 ├── infra/
 │   └── nginx.conf               # SPA routing + API/WS proxy
+├── docs/
+│   └── verify-rbac.sql          # RBAC and tenant isolation queries
 ├── .github/workflows/ci.yml     # GitHub Actions CI pipeline
 ├── docker-compose.yml           # Full stack: API, Postgres, Redis, frontend
 ├── REVIEW.md                    # Code review exercise
@@ -255,17 +258,18 @@ Content-Type: application/json
 ## Trade-offs & What I'd Improve With More Time
 
 ### What's Working
-- **61 tests** across 6 suites: engine (parser, topo sort, executor), API integration (auth, RBAC, tenant isolation, validation), and AI generator
-- **Full DAG engine** is framework-agnostic — pure TypeScript, testable without NestJS DI
-- **Real versioning + rollback**: creates new versions rather than mutating, preserving complete history
-- **Tenant isolation proven by tests**: integration tests verify cross-tenant access returns 404
+- **Full Interactive Web App**: End-to-end flows for registering, logging in, creating workflows (via UI or AI), running workflows, and watching the live results on the DAG viewer.
+- **62 tests** across 6 suites: engine (parser, topo sort, executor), API integration (auth, RBAC, tenant isolation, validation), and AI generator.
+- **Full DAG engine** is framework-agnostic — pure TypeScript, testable without NestJS DI.
+- **Real-time WebSockets**: Push real-time step execution events to the frontend via authenticated Socket.io (`tenantId` + JWT verification).
+- **Real versioning + rollback**: creates new versions rather than mutating, preserving complete history.
+- **Tenant isolation proven by tests**: integration tests verify cross-tenant access returns 404, and verified via SQL (`docs/verify-rbac.sql`).
 
 ### Shortcuts Taken
 - **Step execution is simulated**: The `RunsService` creates mock outputs for HTTP/script/delay steps rather than making real HTTP calls or running actual scripts. In production, each step type would delegate to a dedicated executor with proper sandboxing.
 - **BullMQ not wired for execution**: The brief called for BullMQ-backed job queues, and the package is installed, but workflow execution currently runs in-process with `Promise.allSettled()` rather than dispatching to BullMQ workers. This means runs won't survive API restarts.
 - **Cron scheduling installed but not triggered**: The `@nestjs/schedule` package is installed and the `cronExpression` field is stored on workflows, but there's no cron job that actually polls and triggers runs.
 - **No E2E test**: The brief asks for at least one end-to-end test covering engine → API → dashboard. Unit and integration tests exist but not a full browser-level E2E.
-- **WebSocket gateway emits events but RunsService doesn't inject the gateway**: The `EventsGateway` is built and wired, but `RunsService` doesn't call `emitStepUpdate()` during execution. The dashboard polls via TanStack Query's `refetchInterval` instead.
 - **REVIEW.md uses a self-authored snippet**: The brief mentions a "deliberately flawed code snippet (provided separately)" — since none was included in the repo, I wrote a realistic flawed executor and reviewed it.
 - **No real database in tests**: Integration tests use mocked TypeORM repositories, not a real PostgreSQL instance. This means some TypeORM-specific query behaviors (LIKE, QueryBuilder) aren't tested.
 
@@ -276,7 +280,6 @@ Content-Type: application/json
 4. **Database migrations**: Run `typeorm migration:run` in CI and as a Docker entrypoint. Add a `migrate` npm script.
 5. **Rate limiting per tenant**: Current rate limiting is per-IP. Production would use tenant-scoped rate limiting with Redis counters.
 6. **Input sanitization**: While `class-validator` handles structural validation, SQL injection via search queries (using TypeORM's `Like()`) should be audited.
-7. **WebSocket auth**: The WebSocket gateway currently trusts the `tenantId` query parameter. Production should verify the JWT on connection.
 
 ### License
 

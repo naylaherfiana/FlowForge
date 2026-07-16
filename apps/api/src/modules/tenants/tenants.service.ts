@@ -11,9 +11,17 @@ export class TenantsService {
   ) {}
 
   async create(name: string, slug: string): Promise<Tenant> {
-    const existing = await this.tenantRepo.findOne({ where: { slug } });
+    const existing = await this.tenantRepo.findOne({
+      where: [
+        { slug },
+        { name }
+      ]
+    });
     if (existing) {
-      throw new ConflictException(`Tenant with slug "${slug}" already exists`);
+      if (existing.slug === slug) {
+        throw new ConflictException(`Tenant with slug "${slug}" already exists`);
+      }
+      throw new ConflictException(`Tenant with name "${name}" already exists`);
     }
     const tenant = this.tenantRepo.create({ name, slug });
     return this.tenantRepo.save(tenant);

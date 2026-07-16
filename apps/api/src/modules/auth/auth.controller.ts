@@ -18,11 +18,8 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   async login(
     @Body() dto: LoginDto,
-    @Headers('x-tenant-id') tenantId: string,
+    @Headers('x-tenant-id') tenantId?: string,
   ) {
-    if (!tenantId) {
-      throw new BadRequestException('x-tenant-id header is required');
-    }
     return this.authService.login(dto.email, dto.password, tenantId);
   }
 

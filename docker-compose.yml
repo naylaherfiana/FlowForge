@@ -46,6 +46,9 @@ services:
       REDIS_PORT: "6379"
       JWT_SECRET: flowforge-docker-secret-change-in-prod
       CORS_ORIGIN: http://localhost:5173
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-}
     depends_on:
       postgres:
         condition: service_healthy

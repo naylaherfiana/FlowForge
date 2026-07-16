@@ -17,10 +17,14 @@ export class AuthService {
   async validateUser(
     email: string,
     password: string,
-    tenantId: string,
+    tenantId?: string,
   ): Promise<User> {
+    const query: any = { email, isActive: true };
+    if (tenantId) {
+      query.tenantId = tenantId;
+    }
     const user = await this.userRepo.findOne({
-      where: { email, tenantId, isActive: true },
+      where: query,
     });
 
     if (!user) {
@@ -38,8 +42,8 @@ export class AuthService {
   async login(
     email: string,
     password: string,
-    tenantId: string,
-  ): Promise<{ accessToken: string }> {
+    tenantId?: string,
+  ): Promise<{ accessToken: string; tenantId: string }> {
     const user = await this.validateUser(email, password, tenantId);
 
     const payload: JwtPayload = {
@@ -51,6 +55,7 @@ export class AuthService {
 
     return {
       accessToken: this.jwtService.sign(payload),
+      tenantId: user.tenantId,
     };
   }
 

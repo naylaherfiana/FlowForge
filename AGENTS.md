@@ -70,6 +70,28 @@ Work top to bottom. Each phase should be shippable/demoable before moving to the
 - [x] Finalize README: setup instructions, architecture overview, trade-offs section filled in honestly
 - [x] Re-read `brief.md` once more and check every bullet point is either done or consciously deferred (and noted as such)
 
+### Phase 8 — Full Interactive Web App + WebSocket Fix + RBAC Verification
+ 
+Goal: make FlowForge a fully usable web app (not just a read-only dashboard), and add a way to verify RBAC/tenant isolation for the demo video.
+ 
+**8a. Frontend — Interactive features**
+- [x] Login / Register page — form: email, password, tenant ID (or "create new tenant" option); on success, store JWT and redirect to dashboard
+- [x] Create Workflow page — manual mode (form to define steps or paste JSON) AND AI mode (textarea to describe the workflow in plain English, "Generate DAG" button calling `POST /api/ai/generate-dag`, shows resulting DAG visually via `DagViewer`, "Save" button to persist); both modes call the existing workflow creation endpoint
+- [x] "Run Workflow" button — on the workflow detail page, add a Run/Play button that triggers `POST /api/runs` (or the actual trigger endpoint); after triggering, navigate to or show the live run view
+**8b. Fix WebSocket real-time updates** (currently broken per README's "Shortcuts Taken" section — `RunsService` does NOT call `emitStepUpdate()` from `EventsGateway` during execution; dashboard only works via TanStack Query polling)
+- [x] Each step's status change (pending → running → success/failed) emits a WebSocket event scoped to the correct tenantId/runId
+- [x] Frontend's `DagViewer`/`RunDetail` subscribes to these events and updates step colors live, without waiting for the next poll
+- [x] Add JWT verification on WebSocket connection (currently trusts a `tenantId` query param — see README's "What I'd Harden for Production")
+**8c. RBAC / Tenant Isolation verification for demo**
+- [x] Add a small admin-only page (or a documented SQL script in a new file `docs/verify-rbac.sql`) that lists all users with their tenantId and role (email, role, tenant name)
+- [x] Include a query/test that proves cross-tenant access fails (e.g. user from Tenant A querying Tenant B's workflow returns 404/403)
+- [x] Add 1-2 seed users with different roles (admin, editor, viewer) across at least 2 different tenants via the seed script, so this is demoable without manual setup
+**Constraints for this phase**
+- Reuse existing API endpoints where possible — do not duplicate business logic in the frontend
+- Keep commits atomic per feature (login page, create-workflow page, run button, websocket fix, rbac verification — separate commits)
+- Update this checklist and README (architecture + "Shortcuts Taken" section, since some shortcuts are now fixed) in the same set of commits
+- Run the full test suite after changes and report pass/fail count
+
 ## Coding conventions
 
 - TypeScript strict mode on. No `any` without a comment explaining why.

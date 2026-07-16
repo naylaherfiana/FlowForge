@@ -5,6 +5,7 @@ import {
   OnGatewayDisconnect,
 } from '@nestjs/websockets';
 import { Server, Socket } from 'socket.io';
+import { JwtService } from '@nestjs/jwt';
 
 /**
  * WebSocket gateway for real-time workflow execution updates.
@@ -20,12 +21,33 @@ export class EventsGateway
   @WebSocketServer()
   server!: Server;
 
-  handleConnection(client: Socket) {
-    const tenantId = client.handshake.query['tenantId'] as string;
-    if (tenantId) {
-      client.join(`tenant:${tenantId}`);
+  constructor(private readonly jwtService: JwtService) {}
+
+  async handleConnection(client: Socket) {
+    const auth = client.handshake.auth;
+    const token = auth?.token as string;
+    const requestedTenantId = client.handshake.query['tenantId'] as string;
+
+    if (!token || !requestedTenantId) {
+      console.log(`Client connection rejected: Missing token or tenantId (${client.id})`);
+      client.disconnect();
+      return;
     }
-    console.log(`Client connected: ${client.id} (tenant: ${tenantId ?? 'none'})`);
+
+    try {
+      const payload = await this.jwtService.verifyAsync(token);
+      if (payload.tenantId !== requestedTenantId) {
+        console.log(`Client connection rejected: tenant mismatch (${client.id})`);
+        client.disconnect();
+        return;
+      }
+      
+      client.join(`tenant:${requestedTenantId}`);
+      console.log(`Client connected: ${client.id} (tenant: ${requestedTenantId})`);
+    } catch (err) {
+      console.log(`Client connection rejected: invalid token (${client.id})`);
+      client.disconnect();
+    }
   }
 
   handleDisconnect(client: Socket) {

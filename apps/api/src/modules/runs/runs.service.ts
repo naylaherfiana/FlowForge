@@ -11,6 +11,7 @@ import {
   LogLevel,
 } from '../../entities';
 import { WorkflowsService } from '../workflows/workflows.service';
+import { EventsGateway } from '../events/events.gateway';
 import { executeWorkflow } from '../../engine/executor';
 import type { StepHandler, StepDefinition, ExecutionContext } from '../../engine/types';
 
@@ -24,6 +25,7 @@ export class RunsService {
     @InjectRepository(RunLog)
     private readonly runLogRepo: Repository<RunLog>,
     private readonly workflowsService: WorkflowsService,
+    private readonly eventsGateway: EventsGateway,
   ) {}
 
   async triggerRun(
@@ -83,6 +85,7 @@ export class RunsService {
       status: RunStatus.RUNNING,
       startedAt: new Date(),
     });
+    this.eventsGateway.emitRunUpdate(tenantId, runId, { status: RunStatus.RUNNING });
 
     await this.addLog(runId, tenantId, null, LogLevel.INFO, 'Workflow execution started');
 
@@ -97,6 +100,7 @@ export class RunsService {
           { runId, stepId: step.id },
           { status: StepRunStatus.RUNNING, startedAt: new Date() },
         );
+        self.eventsGateway.emitStepUpdate(tenantId, runId, step.id, { status: StepRunStatus.RUNNING });
 
         await self.addLog(runId, tenantId, step.id, LogLevel.INFO, `Step "${step.name}" started`);
 
@@ -150,6 +154,7 @@ export class RunsService {
             attempts: 1,
           },
         );
+        self.eventsGateway.emitStepUpdate(tenantId, runId, step.id, { status: StepRunStatus.SUCCESS });
 
         await self.addLog(runId, tenantId, step.id, LogLevel.INFO, `Step "${step.name}" completed`);
 
@@ -168,6 +173,12 @@ export class RunsService {
           if (event.stepId) {
             const level = event.type.includes('failed') ? LogLevel.ERROR : LogLevel.INFO;
             await self.addLog(runId, tenantId, event.stepId, level, `Event: ${event.type}`);
+
+            if (event.type === 'step:failed') {
+              self.eventsGateway.emitStepUpdate(tenantId, runId, event.stepId, { status: StepRunStatus.FAILED });
+            } else if (event.type === 'step:retrying') {
+              self.eventsGateway.emitStepUpdate(tenantId, runId, event.stepId, { status: StepRunStatus.RETRYING });
+            }
           }
         },
       });
@@ -176,14 +187,17 @@ export class RunsService {
       const startedAt = (await this.runRepo.findOne({ where: { id: runId } }))?.startedAt;
       const durationMs = startedAt ? completedAt.getTime() - startedAt.getTime() : null;
 
+      const runStatus = result.status === 'completed' ? RunStatus.COMPLETED :
+                        result.status === 'timed_out' ? RunStatus.TIMED_OUT :
+                        RunStatus.FAILED;
+
       await this.runRepo.update(runId, {
-        status: result.status === 'completed' ? RunStatus.COMPLETED :
-                result.status === 'timed_out' ? RunStatus.TIMED_OUT :
-                RunStatus.FAILED,
+        status: runStatus,
         completedAt,
         durationMs,
         error: result.error ?? null,
       });
+      this.eventsGateway.emitRunUpdate(tenantId, runId, { status: runStatus });
 
       // Update any remaining pending steps to skipped
       await this.runStepRepo.update(
@@ -199,6 +213,7 @@ export class RunsService {
         completedAt: new Date(),
         error: error instanceof Error ? error.message : String(error),
       });
+      this.eventsGateway.emitRunUpdate(tenantId, runId, { status: RunStatus.FAILED });
 
       await this.addLog(runId, tenantId, null, LogLevel.ERROR,
         `Workflow execution failed: ${error instanceof Error ? error.message : String(error)}`);

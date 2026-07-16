@@ -100,13 +100,139 @@ export class AiService {
     maxSteps: number = 10,
   ): Promise<WorkflowDefinition> {
     const apiKey = this.configService.get<string>('OPENAI_API_KEY');
+    const geminiKey = this.configService.get<string>('GEMINI_API_KEY') || (apiKey?.startsWith('AIza') ? apiKey : undefined);
 
-    if (!apiKey) {
-      // Fall back to rule-based generation when no API key is configured
-      return this.generateFallbackDag(description, maxSteps);
+    if (geminiKey) {
+      return this.generateWithGemini(description, maxSteps, geminiKey);
     }
 
-    return this.generateWithLlm(description, maxSteps, apiKey);
+    if (apiKey) {
+      return this.generateWithLlm(description, maxSteps, apiKey);
+    }
+
+    // Fall back to rule-based generation when no API key is configured
+    return this.generateFallbackDag(description, maxSteps);
+  }
+
+  private async generateWithGemini(
+    description: string,
+    maxSteps: number,
+    apiKey: string,
+  ): Promise<WorkflowDefinition> {
+    const truncatedDesc =
+      description.length > 2000
+        ? description.substring(0, 2000) + '... (truncated)'
+        : description;
+
+    const configModel = this.configService.get<string>('GEMINI_MODEL');
+    const modelsToTry = configModel
+      ? [configModel, 'gemini-2.0-flash', 'gemini-1.5-flash']
+      : ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-1.5-flash'];
+
+    const userPrompt = `Generate a workflow DAG for: "${truncatedDesc}"\n\nConstraints: Maximum ${maxSteps} steps.`;
+
+    let lastError: string | null = null;
+
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const promptText = attempt === 0
+        ? userPrompt
+        : `${userPrompt}\n\nPrevious attempt failed validation: ${lastError}\nPlease fix the issues and try again.`;
+
+      let content: string | null = null;
+
+      for (const model of modelsToTry) {
+        try {
+          const response = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
+            {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+              },
+              body: JSON.stringify({
+                contents: [
+                  {
+                    parts: [
+                      {
+                        text: promptText,
+                      },
+                    ],
+                  },
+                ],
+                systemInstruction: {
+                  parts: [
+                    {
+                      text: SYSTEM_PROMPT,
+                    },
+                  ],
+                },
+                generationConfig: {
+                  responseMimeType: 'application/json',
+                  temperature: 0.3,
+                  maxOutputTokens: 2048,
+                },
+              }),
+            },
+          );
+
+          if (!response.ok) {
+            const error = await response.json().catch(() => ({}));
+            const errStr = JSON.stringify(error);
+            if (
+              response.status === 404 ||
+              errStr.includes('not found') ||
+              errStr.includes('NOT_FOUND') ||
+              errStr.includes('does not exist')
+            ) {
+              this.logger.warn(`Model ${model} not found or not supported. Trying next...`);
+              continue;
+            }
+            throw new Error(
+              `Gemini API error: ${response.status} — ${errStr}`,
+            );
+          }
+
+          const data = (await response.json()) as any;
+          content = data.candidates?.[0]?.content?.parts?.[0]?.text;
+          if (content) {
+            this.logger.log(`Successfully generated DAG using Gemini model: ${model}`);
+            break;
+          }
+        } catch (err: any) {
+          if (modelsToTry.indexOf(model) === modelsToTry.length - 1) {
+            throw err;
+          }
+          this.logger.warn(`Failed with model ${model}: ${err.message}. Trying next...`);
+        }
+      }
+
+      if (!content) {
+        throw new Error('All configured Gemini models failed to generate content');
+      }
+
+      try {
+        const jsonStr = this.extractJson(content);
+        const definition: WorkflowDefinition = JSON.parse(jsonStr);
+
+        validateWorkflow(definition);
+
+        return definition;
+      } catch (error) {
+        lastError =
+          error instanceof Error ? error.message : String(error);
+        this.logger.warn(
+          `Gemini DAG validation attempt ${attempt + 1} failed: ${lastError}`,
+        );
+
+        if (attempt === 1) {
+          throw new BadRequestException(
+            `Failed to generate a valid DAG after 2 attempts with Gemini. Last error: ${lastError}`,
+          );
+        }
+      }
+    }
+
+    throw new BadRequestException('Gemini DAG generation failed unexpectedly');
   }
 
   private async generateWithLlm(

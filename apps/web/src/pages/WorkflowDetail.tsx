@@ -1,11 +1,14 @@
 import { useQuery } from '@tanstack/react-query';
-import { useParams, Link } from 'react-router-dom';
+import { useParams, Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import DagViewer from '../components/DagViewer';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, Play } from 'lucide-react';
+import { useState } from 'react';
 
 export default function WorkflowDetailPage() {
   const { id } = useParams<{ id: string }>();
+  const navigate = useNavigate();
+  const [isTriggering, setIsTriggering] = useState(false);
 
   const { data: workflow, isLoading } = useQuery({
     queryKey: ['workflow', id],
@@ -46,6 +49,23 @@ export default function WorkflowDetailPage() {
             Version {workflow.currentVersion} · Created {new Date(workflow.createdAt).toLocaleDateString()}
           </p>
         </div>
+        <button 
+          className="btn btn-success" 
+          disabled={isTriggering}
+          onClick={async () => {
+            if (!id) return;
+            setIsTriggering(true);
+            try {
+              const run = await api.triggerRun(id);
+              navigate(`/runs/${run.id}`);
+            } catch (err: any) {
+              alert(err.message || 'Failed to trigger run');
+              setIsTriggering(false);
+            }
+          }}
+        >
+          <Play size={16} /> {isTriggering ? 'Starting...' : 'Run Workflow'}
+        </button>
       </div>
 
       {/* DAG Visualization */}

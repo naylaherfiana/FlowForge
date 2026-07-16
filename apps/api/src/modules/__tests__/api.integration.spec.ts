@@ -18,6 +18,7 @@ import { AuthModule } from '../auth/auth.module';
 import { WorkflowsModule } from '../workflows/workflows.module';
 import { RunsModule } from '../runs/runs.module';
 import { TenantsModule } from '../tenants/tenants.module';
+import { EventsModule } from '../events/events.module';
 import { ConfigModule } from '@nestjs/config';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { TypeOrmModule } from '@nestjs/typeorm';
@@ -89,6 +90,7 @@ describe('API Integration Tests', () => {
         TenantsModule,
         WorkflowsModule,
         RunsModule,
+        EventsModule,
       ],
     })
       .overrideProvider(getRepositoryToken(User))
@@ -310,6 +312,36 @@ describe('API Integration Tests', () => {
         .delete(`/api/workflows/${createRes.body.id}`)
         .set('Authorization', `Bearer ${tokenB}`)
         .expect(404); // Can't even find it to delete
+    });
+
+    it('should NOT allow tenant B to access tenant A runs', async () => {
+      const tokenA = makeToken(TENANT_A_ID, UserRole.EDITOR);
+      
+      // 1. Create Workflow A
+      const wfRes = await request(app.getHttpServer())
+        .post('/api/workflows')
+        .set('Authorization', `Bearer ${tokenA}`)
+        .send({
+          name: 'tenant-a-workflow-run',
+          steps: [
+            { id: 's1', name: 'Step', type: 'http', config: { url: 'http://x.com', method: 'GET' }, dependsOn: [] },
+          ],
+        })
+        .expect(201);
+        
+      // 2. Trigger Run A
+      const runRes = await request(app.getHttpServer())
+        .post(`/api/workflows/${wfRes.body.id}/runs`)
+        .set('Authorization', `Bearer ${tokenA}`)
+        .send({})
+        .expect(201);
+        
+      // 3. Try to access Run A as Tenant B
+      const tokenB = makeToken(TENANT_B_ID, UserRole.EDITOR);
+      return request(app.getHttpServer())
+        .get(`/api/runs/${runRes.body.id}`)
+        .set('Authorization', `Bearer ${tokenB}`)
+        .expect(404); // Should not find it
     });
   });
 });

@@ -20,13 +20,16 @@ export default function WorkflowsPage() {
           <h1 className="page-title">Workflows</h1>
           <p className="page-subtitle">Manage your workflow definitions and versions</p>
         </div>
+        <Link to="/workflows/create" className="btn btn-primary">
+          Create Workflow
+        </Link>
       </div>
 
       {data?.data?.length === 0 ? (
         <div className="card">
           <div className="empty-state">
             <GitBranch />
-            <p>No workflows yet. Create your first workflow via the API.</p>
+            <p>No workflows yet.</p>
           </div>
         </div>
       ) : (

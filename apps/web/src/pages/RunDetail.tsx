@@ -3,6 +3,8 @@ import { useParams, Link } from 'react-router-dom';
 import { api } from '../api';
 import { useSocketEvent } from '../socket';
 import { ArrowLeft, Clock, AlertTriangle } from 'lucide-react';
+import DagViewer from '../components/DagViewer';
+import { useState, useEffect } from 'react';
 
 export default function RunDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -12,24 +14,37 @@ export default function RunDetailPage() {
     queryKey: ['run', id],
     queryFn: () => api.getRun(id!),
     enabled: !!id,
-    refetchInterval: (query) => {
-      const status = query.state.data?.status;
-      return status === 'running' || status === 'pending' ? 2000 : false;
-    },
+    refetchInterval: false, // disabled polling
+  });
+
+  const { data: wfVersion } = useQuery({
+    queryKey: ['workflow-version', run?.workflowId, run?.workflowVersion],
+    queryFn: () => api.getWorkflowVersion(run!.workflowId, run!.workflowVersion),
+    enabled: !!run,
   });
 
   const { data: logs } = useQuery({
     queryKey: ['run-logs', id],
     queryFn: () => api.getRunLogs(id!),
     enabled: !!id,
-    refetchInterval: () => {
-      return run?.status === 'running' || run?.status === 'pending' ? 3000 : false;
-    },
+    refetchInterval: false, // disabled polling
   });
 
+  const [liveStatuses, setLiveStatuses] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    if (run?.steps) {
+      const statuses: Record<string, string> = {};
+      run.steps.forEach(s => { statuses[s.stepId] = s.status; });
+      setLiveStatuses(statuses);
+    }
+  }, [run]);
+
   // Real-time step updates
-  useSocketEvent('step:update', (data: { runId: string }) => {
+  useSocketEvent('step:update', (data: any) => {
     if (data.runId === id) {
+      setLiveStatuses(prev => ({ ...prev, [data.stepId]: data.status }));
+      // Optionally invalidate silently to refresh table/logs without flickering
       queryClient.invalidateQueries({ queryKey: ['run', id] });
       queryClient.invalidateQueries({ queryKey: ['run-logs', id] });
     }
@@ -103,6 +118,18 @@ export default function RunDetailPage() {
         </div>
       )}
 
+      {/* DAG Visualization */}
+      <div className="card" style={{ marginBottom: 24 }}>
+        <div className="card-header">
+          <h2 className="card-title">Live Execution</h2>
+        </div>
+        {wfVersion?.definition ? (
+          <DagViewer definition={wfVersion.definition} stepStatuses={liveStatuses} />
+        ) : (
+          <div className="loading-container"><div className="spinner" /></div>
+        )}
+      </div>
+
       {/* Steps */}
       <div className="card" style={{ marginBottom: 24 }}>
         <div className="card-header">
@@ -120,15 +147,18 @@ export default function RunDetailPage() {
               </tr>
             </thead>
             <tbody>
-              {run.steps?.map((step) => (
-                <tr key={step.id}>
-                  <td style={{ fontWeight: 500 }}>{step.stepName}</td>
-                  <td><span className="badge pending" style={{ fontSize: 11 }}>{step.stepType}</span></td>
-                  <td><span className={`badge ${step.status}`}><span className="badge-dot" />{step.status}</span></td>
-                  <td>{step.attempts}</td>
-                  <td>{step.durationMs ? `${step.durationMs}ms` : '—'}</td>
-                </tr>
-              ))}
+              {run.steps?.map((step) => {
+                const status = liveStatuses[step.stepId] ?? step.status;
+                return (
+                  <tr key={step.id}>
+                    <td style={{ fontWeight: 500 }}>{step.stepName}</td>
+                    <td><span className="badge pending" style={{ fontSize: 11 }}>{step.stepType}</span></td>
+                    <td><span className={`badge ${status}`}><span className="badge-dot" />{status}</span></td>
+                    <td>{step.attempts}</td>
+                    <td>{step.durationMs ? `${step.durationMs}ms` : '—'}</td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

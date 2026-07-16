@@ -25,6 +25,6 @@ import { User } from '../../entities';
   ],
   controllers: [AuthController],
   providers: [AuthService, JwtStrategy, RolesGuard],
-  exports: [AuthService, JwtStrategy, RolesGuard],
+  exports: [AuthService, JwtStrategy, RolesGuard, JwtModule],
 })
 export class AuthModule {}

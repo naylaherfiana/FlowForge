@@ -8,8 +8,10 @@ let socket: Socket | null = null;
 
 export function getSocket(): Socket {
   if (!socket) {
+    const token = localStorage.getItem('ff_token');
     socket = io(`${WS_URL}/ws`, {
       query: { tenantId: getTenantId() },
+      auth: { token },
       transports: ['websocket', 'polling'],
       autoConnect: true,
     });

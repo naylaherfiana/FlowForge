@@ -1,21 +1,39 @@
 const API_BASE = import.meta.env.VITE_API_URL ?? 'http://localhost:3000/api';
 
-// Demo credentials — in production these come from a login flow
-const DEMO_TOKEN = 'demo-token';
-const DEMO_TENANT_ID = 'demo-tenant';
+// Credentials are managed via the login/register flows
 
-let authToken = localStorage.getItem('ff_token') ?? DEMO_TOKEN;
-let tenantId = localStorage.getItem('ff_tenant') ?? DEMO_TENANT_ID;
+let authToken = localStorage.getItem('ff_token') ?? '';
+let tenantId = localStorage.getItem('ff_tenant') ?? '';
 
 export function setAuth(token: string, tenant: string) {
   authToken = token;
   tenantId = tenant;
-  localStorage.setItem('ff_token', token);
-  localStorage.setItem('ff_tenant', tenant);
+  if (token) localStorage.setItem('ff_token', token);
+  else localStorage.removeItem('ff_token');
+  
+  if (tenant) localStorage.setItem('ff_tenant', tenant);
+  else localStorage.removeItem('ff_tenant');
 }
 
 export function getTenantId() {
   return tenantId;
+}
+
+export function getUserEmail() {
+  if (!authToken) return '';
+  try {
+    const base64Url = authToken.split('.')[1];
+    const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
+    const jsonPayload = decodeURIComponent(
+      window.atob(base64)
+        .split('')
+        .map((c) => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
+        .join('')
+    );
+    return JSON.parse(jsonPayload).email || '';
+  } catch (e) {
+    return '';
+  }
 }
 
 async function apiFetch<T>(
@@ -140,6 +158,14 @@ export interface PaginatedResponse<T> {
 // ─── API Functions ──────────────────────────────────────────────────────
 
 export const api = {
+  // Tenants
+  getTenants: () => apiFetch<any[]>('/tenants'),
+  createTenant: (data: { name: string; slug: string }) => apiFetch<any>('/tenants', { method: 'POST', body: JSON.stringify(data) }),
+
+  // Auth
+  login: (data: any) => apiFetch<{ accessToken: string; tenantId: string }>('/auth/login', { method: 'POST', body: JSON.stringify(data) }),
+  register: (data: any) => apiFetch<{ id: string; email: string }>('/auth/register', { method: 'POST', body: JSON.stringify(data) }),
+  
   // Workflows
   getWorkflows: (params?: { search?: string; page?: number; limit?: number }) => {
     const qs = new URLSearchParams();
@@ -187,4 +213,13 @@ export const api = {
 
   // Health
   getHealthStats: () => apiFetch<HealthStats>('/health/stats'),
+
+  // AI
+  generateDag: async (prompt: string) => {
+    const res = await apiFetch<{ definition: WorkflowDefinition }>('/ai/generate-dag', {
+      method: 'POST',
+      body: JSON.stringify({ description: prompt }),
+    });
+    return res.definition;
+  },
 };
