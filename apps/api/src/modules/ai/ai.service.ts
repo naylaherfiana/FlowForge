@@ -233,8 +233,8 @@ export class AiService {
       addStep('transform_data', 'Transform Data', 'script', { script: 'transform.sh' });
     }
 
-    if (lower.includes('check') || lower.includes('validate') || lower.includes('verify') || lower.includes('if ')) {
-      addStep('validate', 'Validate', 'conditional', { expression: 'data.isValid', onTrue: 'proceed', onFalse: 'handle_error' });
+    if (lower.includes('check') || lower.includes('validate') || lower.includes('verify')) {
+      addStep('validate', 'Validate', 'script', { script: 'validate.sh' });
     }
 
     if (lower.includes('wait') || lower.includes('delay') || lower.includes('pause')) {
