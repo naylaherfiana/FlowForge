@@ -55,10 +55,10 @@ Work top to bottom. Each phase should be shippable/demoable before moving to the
 - [ ] At least one E2E test covering a full workflow run, engine → API → dashboard
 
 ### Phase 5 — Infra & Deployment (Section E)
-- [ ] Multi-stage Dockerfile for backend
-- [ ] docker-compose.yml: API, Postgres, Redis, frontend (and broker if separate from Redis)
-- [ ] GitHub Actions CI: lint → test → build → artifact
-- [ ] Infra design doc/diagram for AWS/GCP production deploy (can be a simple diagram + short explanation, doesn't need to be built)
+- [x] Multi-stage Dockerfile for backend
+- [x] docker-compose.yml: API, Postgres, Redis, frontend (and broker if separate from Redis)
+- [x] GitHub Actions CI: lint → test → build → artifact
+- [x] Infra design doc/diagram for AWS/GCP production deploy (can be a simple diagram + short explanation, doesn't need to be built)
 
 ### Phase 6 — AI-Powered Enhancement (Section G)
 - [ ] Natural-language → DAG generator endpoint (see README's AI section for prompt/validation approach)

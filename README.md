@@ -135,7 +135,45 @@ Using TypeORM migrations (`apps/api/migrations/`):
 
 ## Infrastructure Design (Production)
 
-_(Fill in once the MVP works — sketch: ALB → ECS/Fargate API tasks (auto-scaled on CPU/queue depth) → RDS Postgres (Multi-AZ) + ElastiCache Redis; static frontend on S3/CloudFront; Secrets Manager for JWT secret and LLM API key.)_
+### Architecture Diagram (AWS)
+
+```
+┌─────────────────────────────────────────────────────────────────┐
+│                         AWS Cloud                               │
+│                                                                 │
+│  ┌──────────┐     ┌──────────────────────────────────────────┐  │
+│  │CloudFront│────▶│ S3 Bucket (React static assets)          │  │
+│  └──────────┘     └──────────────────────────────────────────┘  │
+│       │                                                         │
+│       │ /api/*                                                  │
+│       ▼                                                         │
+│  ┌──────────┐     ┌──────────────────────────────────────────┐  │
+│  │   ALB    │────▶│ ECS Fargate - API Service (auto-scaled)  │  │
+│  │(L7 LB)  │     │ ┌─────┐ ┌─────┐ ┌─────┐                 │  │
+│  └──────────┘     │ │Task1│ │Task2│ │TaskN│                  │  │
+│                   │ └─────┘ └─────┘ └─────┘                  │  │
+│                   └──────────────┬────────────────────────────┘  │
+│                                  │                               │
+│              ┌───────────────────┼───────────────────┐          │
+│              ▼                   ▼                   ▼          │
+│  ┌──────────────────┐ ┌──────────────┐ ┌──────────────────┐    │
+│  │ RDS PostgreSQL   │ │ ElastiCache  │ │ Secrets Manager  │    │
+│  │ (Multi-AZ)       │ │ Redis        │ │ (JWT, API keys)  │    │
+│  └──────────────────┘ └──────────────┘ └──────────────────┘    │
+│                                                                 │
+│  Monitoring: CloudWatch Logs + X-Ray traces                     │
+│  CI/CD: GitHub Actions → ECR → ECS deploy                       │
+└─────────────────────────────────────────────────────────────────┘
+```
+
+### Key Design Decisions
+
+- **ECS Fargate** over EC2: No server management. Auto-scales API tasks on CPU utilization and BullMQ queue depth.
+- **RDS Multi-AZ** for PostgreSQL: Automatic failover, automated backups, point-in-time recovery.
+- **ElastiCache Redis**: Managed Redis for BullMQ job queues and caching. Cluster mode available for horizontal scaling.
+- **S3 + CloudFront**: Static frontend served at edge locations. Cheap, fast, no server.
+- **ALB with WebSocket support**: Routes `/api/*` to Fargate tasks, upgrades WebSocket connections for Socket.io.
+- **Secrets Manager**: JWT secret and LLM API key stored securely, injected as environment variables via ECS task definitions.
 
 ## AI-Powered Enhancement
 
