@@ -79,10 +79,12 @@ This starts: API on `:3000`, frontend on `:5173`, Postgres on `:5432`, Redis on 
 **Prerequisites:** Node.js 20+, PostgreSQL, Redis
 
 ```bash
+# Setup Environment
+cp .env.example .env       # Edit DB/Redis credentials in the root .env file
+
 # Backend
 cd apps/api
 npm install
-cp .env.example .env       # Edit DB/Redis credentials
 npm run build
 npm start
 

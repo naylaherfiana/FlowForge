@@ -14,7 +14,10 @@ import { AiModule } from './modules/ai/ai.module';
 @Module({
   imports: [
     // Environment config
-    ConfigModule.forRoot({ isGlobal: true }),
+    ConfigModule.forRoot({
+      isGlobal: true,
+      envFilePath: ['.env', '../../.env'],
+    }),
     
     // Cron scheduler
     ScheduleModule.forRoot(),
