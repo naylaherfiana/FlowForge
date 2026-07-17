@@ -58,6 +58,8 @@ flowforge/
 │   └── verify-rbac.sql          # RBAC and tenant isolation queries
 ├── .github/workflows/ci.yml     # GitHub Actions CI pipeline
 ├── docker-compose.yml           # Full stack: API, Postgres, Redis, frontend
+├── package.json                 # Monorepo NPM workspaces root
+├── .env.example                 # Root environment variables template
 ├── REVIEW.md                    # Code review exercise
 ├── PR_DESCRIPTION.md            # Self-authored PR description
 ├── AGENTS.md                    # Build plan + progress
@@ -82,24 +84,21 @@ This starts: API on `:3000`, frontend on `:5173`, Postgres on `:5432`, Redis on 
 # Setup Environment
 cp .env.example .env       # Edit DB/Redis credentials in the root .env file
 
-# Backend
-cd apps/api
+# Install all dependencies (hoisted to root via NPM Workspaces)
 npm install
-npm run build
-npm start
+
+# Backend
+npm run dev:api
 
 # Frontend (separate terminal)
-cd apps/web
-npm install
-npm run dev
+npm run dev:web
 ```
 
 ### Running Tests
 
 ```bash
 # Backend — 61 tests (unit + integration)
-cd apps/api
-npm test
+npm run test:api
 
 # With verbose output
 npm test -- --verbose

@@ -4,16 +4,18 @@ FROM node:20-alpine AS builder
 WORKDIR /app
 
 # Copy package files first for better layer caching
-COPY apps/api/package*.json ./
-RUN npm ci --only=production && \
+COPY package.json package-lock.json ./
+COPY apps/api/package.json ./apps/api/
+COPY apps/web/package.json ./apps/web/
+RUN rm -f package-lock.json && npm install --omit=dev && \
     cp -R node_modules /tmp/prod_node_modules && \
-    npm ci
+    npm install
 
 # Copy source
-COPY apps/api/ .
+COPY apps/api/ ./apps/api/
 
 # Build
-RUN npm run build
+RUN npm run build --workspace=api
 
 # ─── Stage 2: Production ────────────────────────────────────────────────
 FROM node:20-alpine AS production
@@ -26,8 +28,8 @@ RUN addgroup -g 1001 -S flowforge && \
 
 # Copy production deps and built output
 COPY --from=builder /tmp/prod_node_modules ./node_modules
-COPY --from=builder /app/dist ./dist
-COPY --from=builder /app/package.json ./
+COPY --from=builder /app/apps/api/dist ./dist
+COPY --from=builder /app/apps/api/package.json ./
 
 # Set environment
 ENV NODE_ENV=production
