@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import DagViewer from '../components/DagViewer';
@@ -28,6 +28,41 @@ export default function WorkflowDetailPage() {
     enabled: !!id,
   });
 
+  const [isEditing, setIsEditing] = useState(false);
+  const [editJson, setEditJson] = useState('');
+  const [cronExp, setCronExp] = useState('');
+
+  const queryClient = useQueryClient();
+
+  const handleEditSave = async () => {
+    try {
+      const parsed = JSON.parse(editJson);
+      await api.updateWorkflow(id!, {
+        name: parsed.name,
+        description: parsed.description,
+        steps: parsed.steps,
+        globalTimeoutMs: parsed.globalTimeoutMs,
+        cronExpression: cronExp || undefined,
+      });
+      setIsEditing(false);
+      queryClient.invalidateQueries({ queryKey: ['workflow', id] });
+      queryClient.invalidateQueries({ queryKey: ['workflow-version', id] });
+    } catch (e: any) {
+      alert('Failed to save: ' + (e.message || 'Invalid JSON'));
+    }
+  };
+
+  const handleDelete = async () => {
+    if (confirm('Are you sure you want to delete this workflow?')) {
+      try {
+        await api.deleteWorkflow(id!);
+        navigate('/workflows');
+      } catch (e: any) {
+        alert('Failed to delete: ' + e.message);
+      }
+    }
+  };
+
   if (isLoading) {
     return <div className="loading-container"><div className="spinner" /></div>;
   }
@@ -42,30 +77,103 @@ export default function WorkflowDetailPage() {
         <ArrowLeft size={16} /> Back to Workflows
       </Link>
 
-      <div className="page-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+      <div className="page-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 16 }}>
         <div>
           <h1 className="page-title">{workflow.name}</h1>
           <p className="page-subtitle">
             Version {workflow.currentVersion} · Created {new Date(workflow.createdAt).toLocaleDateString()}
           </p>
         </div>
-        <button 
-          className="btn btn-success" 
-          disabled={isTriggering}
-          onClick={async () => {
-            if (!id) return;
-            setIsTriggering(true);
-            try {
-              const run = await api.triggerRun(id);
-              navigate(`/runs/${run.id}`);
-            } catch (err: any) {
-              alert(err.message || 'Failed to trigger run');
-              setIsTriggering(false);
-            }
-          }}
-        >
-          <Play size={16} /> {isTriggering ? 'Starting...' : 'Run Workflow'}
-        </button>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <button 
+            className="btn btn-ghost"
+            onClick={() => {
+              setEditJson(JSON.stringify(latestVersion?.definition || {}, null, 2));
+              setCronExp(workflow.cronExpression || '');
+              setIsEditing(!isEditing);
+            }}
+          >
+            {isEditing ? 'Cancel Edit' : 'Edit JSON'}
+          </button>
+          <button className="btn btn-danger" onClick={handleDelete}>
+            Delete
+          </button>
+          <button 
+            className="btn btn-success" 
+            disabled={isTriggering}
+            onClick={async () => {
+              if (!id) return;
+              setIsTriggering(true);
+              try {
+                const run = await api.triggerRun(id);
+                navigate(`/runs/${run.id}`);
+              } catch (err: any) {
+                alert(err.message || 'Failed to trigger run');
+                setIsTriggering(false);
+              }
+            }}
+          >
+            <Play size={16} /> {isTriggering ? 'Starting...' : 'Run Workflow'}
+          </button>
+        </div>
+      </div>
+
+      {isEditing && (
+        <div className="card" style={{ marginBottom: 24 }}>
+          <div className="card-header">
+            <h2 className="card-title">Edit Workflow Definition</h2>
+          </div>
+          <div style={{ padding: 20 }}>
+            <div style={{ marginBottom: 16 }}>
+              <label className="form-label">Cron Expression (Optional)</label>
+              <input 
+                className="input" 
+                value={cronExp} 
+                onChange={e => setCronExp(e.target.value)} 
+                placeholder="* * * * * (Every minute)"
+              />
+              <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>Use standard cron format. Leave empty to disable automatic scheduling.</span>
+            </div>
+            <div style={{ marginBottom: 16 }}>
+              <label className="form-label">DAG JSON</label>
+              <textarea 
+                className="input" 
+                style={{ height: 400, fontFamily: 'monospace' }} 
+                value={editJson} 
+                onChange={e => setEditJson(e.target.value)}
+              />
+            </div>
+            <button className="btn btn-primary" onClick={handleEditSave}>Save Changes (Creates new version)</button>
+          </div>
+        </div>
+      )}
+
+      {/* Trigger Setup Section */}
+      <div className="card" style={{ marginBottom: 24 }}>
+        <div className="card-header">
+          <h2 className="card-title">Trigger Setup</h2>
+        </div>
+        <div style={{ padding: 20 }}>
+          <div style={{ marginBottom: 16 }}>
+            <h3 style={{ fontSize: 14, fontWeight: 600, marginBottom: 8 }}>Webhook Trigger</h3>
+            <p style={{ fontSize: 13, color: 'var(--text-muted)', marginBottom: 12 }}>
+              Trigger this workflow from external systems by sending a POST request to this URL.
+            </p>
+            <pre style={{ background: 'var(--surface-sunken)', padding: 12, borderRadius: 6, fontSize: 13, overflowX: 'auto', border: '1px solid var(--border)' }}>
+              curl -X POST http://localhost:3000/api/webhooks/{workflow.id}/trigger \<br/>
+              &nbsp;&nbsp;-H "x-tenant-id: {workflow.tenantId}" \<br/>
+              &nbsp;&nbsp;-H "x-webhook-secret: {workflow.webhookSecret}"
+            </pre>
+          </div>
+          <div>
+            <h3 style={{ fontSize: 14, fontWeight: 600, marginBottom: 8 }}>Cron Schedule</h3>
+            <p style={{ fontSize: 13, color: 'var(--text-muted)' }}>
+              {workflow.cronExpression 
+                ? `Active schedule: ${workflow.cronExpression}` 
+                : 'No cron schedule configured. Edit workflow to set one.'}
+            </p>
+          </div>
+        </div>
       </div>
 
       {/* DAG Visualization */}

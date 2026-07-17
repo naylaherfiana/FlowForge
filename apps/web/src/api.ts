@@ -189,6 +189,12 @@ export const api = {
     globalTimeoutMs?: number;
   }) => apiFetch<Workflow>('/workflows', { method: 'POST', body: JSON.stringify(data) }),
 
+  updateWorkflow: (id: string, data: { name?: string; description?: string; steps?: StepDefinition[]; globalTimeoutMs?: number; cronExpression?: string }) =>
+    apiFetch<Workflow>(`/workflows/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
+
+  deleteWorkflow: (id: string) =>
+    apiFetch<void>(`/workflows/${id}`, { method: 'DELETE' }),
+
   // Runs
   getRuns: (params?: { workflowId?: string; page?: number; limit?: number }) => {
     const qs = new URLSearchParams();

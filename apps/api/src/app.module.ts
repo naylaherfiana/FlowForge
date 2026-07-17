@@ -2,6 +2,7 @@ import { Module, ValidationPipe } from '@nestjs/common';
 import { APP_PIPE, APP_GUARD } from '@nestjs/core';
 import { ConfigModule } from '@nestjs/config';
 import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
+import { ScheduleModule } from '@nestjs/schedule';
 import { DatabaseModule } from './database/database.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { TenantsModule } from './modules/tenants/tenants.module';
@@ -14,6 +15,9 @@ import { AiModule } from './modules/ai/ai.module';
   imports: [
     // Environment config
     ConfigModule.forRoot({ isGlobal: true }),
+    
+    // Cron scheduler
+    ScheduleModule.forRoot(),
 
     // Rate limiting: 100 requests per 60 seconds per IP
     ThrottlerModule.forRoot([{
