@@ -195,6 +195,9 @@ export const api = {
   deleteWorkflow: (id: string) =>
     apiFetch<void>(`/workflows/${id}`, { method: 'DELETE' }),
 
+  rollbackWorkflow: (id: string, version: number) =>
+    apiFetch<Workflow>(`/workflows/${id}/rollback`, { method: 'POST', body: JSON.stringify({ version }) }),
+
   // Runs
   getRuns: (params?: { workflowId?: string; page?: number; limit?: number }) => {
     const qs = new URLSearchParams();

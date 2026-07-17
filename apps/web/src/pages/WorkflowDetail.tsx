@@ -16,11 +16,7 @@ export default function WorkflowDetailPage() {
     enabled: !!id,
   });
 
-  const { data: latestVersion } = useQuery({
-    queryKey: ['workflow-version', id, workflow?.currentVersion],
-    queryFn: () => api.getWorkflowVersion(id!, workflow!.currentVersion),
-    enabled: !!id && !!workflow,
-  });
+  const latestVersion = workflow?.versions?.find(v => v.version === workflow.currentVersion);
 
   const { data: runs } = useQuery({
     queryKey: ['runs', { workflowId: id }],
@@ -46,7 +42,6 @@ export default function WorkflowDetailPage() {
       });
       setIsEditing(false);
       queryClient.invalidateQueries({ queryKey: ['workflow', id] });
-      queryClient.invalidateQueries({ queryKey: ['workflow-version', id] });
     } catch (e: any) {
       alert('Failed to save: ' + (e.message || 'Invalid JSON'));
     }
@@ -204,6 +199,7 @@ export default function WorkflowDetailPage() {
                   <th>Version</th>
                   <th>Note</th>
                   <th>Created</th>
+                  <th>Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -221,6 +217,25 @@ export default function WorkflowDetailPage() {
                       </td>
                       <td>{v.changeNote ?? '—'}</td>
                       <td>{new Date(v.createdAt).toLocaleString()}</td>
+                      <td>
+                        {v.version !== workflow.currentVersion && (
+                          <button 
+                            className="btn btn-ghost btn-sm"
+                            onClick={async () => {
+                              if (confirm(`Are you sure you want to rollback to version ${v.version}?`)) {
+                                try {
+                                  await api.rollbackWorkflow(id!, v.version);
+                                  queryClient.invalidateQueries({ queryKey: ['workflow', id] });
+                                } catch (e: any) {
+                                  alert('Rollback failed: ' + e.message);
+                                }
+                              }
+                            }}
+                          >
+                            Rollback
+                          </button>
+                        )}
+                      </td>
                     </tr>
                   ))}
               </tbody>

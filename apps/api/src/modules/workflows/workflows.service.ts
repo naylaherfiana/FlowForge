@@ -113,7 +113,10 @@ export class WorkflowsService {
     id: string,
     dto: UpdateWorkflowDto,
   ): Promise<Workflow> {
-    const workflow = await this.findOne(tenantId, id);
+    const workflow = await this.workflowRepo.findOne({
+      where: { id, tenantId },
+    });
+    if (!workflow) throw new NotFoundException('Workflow not found');
 
     // If steps are provided, validate and create new version
     if (dto.steps) {
@@ -156,7 +159,10 @@ export class WorkflowsService {
     id: string,
     targetVersion: number,
   ): Promise<Workflow> {
-    const workflow = await this.findOne(tenantId, id);
+    const workflow = await this.workflowRepo.findOne({
+      where: { id, tenantId },
+    });
+    if (!workflow) throw new NotFoundException('Workflow not found');
 
     const version = await this.versionRepo.findOne({
       where: { workflowId: workflow.id, version: targetVersion },
@@ -179,6 +185,8 @@ export class WorkflowsService {
     await this.versionRepo.save(rollbackVersion);
 
     workflow.currentVersion = newVersion;
+    workflow.name = version.definition.name;
+    workflow.description = version.definition.description ?? null;
     return this.workflowRepo.save(workflow);
   }
 
