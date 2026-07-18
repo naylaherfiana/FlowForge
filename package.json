@@ -11,6 +11,7 @@
     "build:api": "npm run build --workspace=api",
     "build:web": "npm run build --workspace=web",
     "test:api": "npm test --workspace=api",
+    "migrate": "npm run migration:run --workspace=api",
     "seed": "node seed.js"
   }
 }

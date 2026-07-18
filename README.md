@@ -87,6 +87,12 @@ cp .env.example .env       # Edit DB/Redis credentials in the root .env file
 # Install all dependencies (hoisted to root via NPM Workspaces)
 npm install
 
+# Run database migrations
+npm run migrate
+
+# Seed the database with sample data (optional, but recommended for testing)
+npm run seed
+
 # Backend
 npm run dev:api
 
@@ -278,10 +284,6 @@ Content-Type: application/json
 1. **BullMQ-backed execution**: Move run execution to dedicated worker processes via BullMQ. Supports horizontal scaling, survives restarts, and isolates step execution from the API process.
 2. **Real step executors**: Implement actual HTTP clients (with circuit breakers), sandboxed script execution (Docker containers or V8 isolates), and proper conditional evaluation.
 3. **Observability**: Add OpenTelemetry traces, structured JSON logging, and health check endpoints beyond the basic stats endpoint.
-4. **Database migrations**: Run `typeorm migration:run` in CI and as a Docker entrypoint. Add a `migrate` npm script.
+4. **Database migrations**: Run database migrations automatically in CI and as a Docker entrypoint (currently added as a manual `npm run migrate` script).
 5. **Rate limiting per tenant**: Current rate limiting is per-IP. Production would use tenant-scoped rate limiting with Redis counters.
 6. **Input sanitization**: While `class-validator` handles structural validation, SQL injection via search queries (using TypeORM's `Like()`) should be audited.
-
-### License
-
-MIT
